@@ -43,7 +43,7 @@ def app(db_path, monkeypatch):
 
     monkeypatch replaces DB_PATH in database.db so that every call to
     get_db() — whether from route handlers or helper functions — uses the
-    temp database, never the real spendly.db.
+    temp database, never the real expenso.db.
     """
     monkeypatch.setattr(db_module, "DB_PATH", db_path)
 
