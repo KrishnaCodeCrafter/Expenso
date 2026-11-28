@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Profile — Expenso{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+    <div class="auth-container" style="max-width: 600px;">
+
+        <!-- Page Header -->
+        <div class="auth-header" style="margin-bottom: 2.5rem;">
+            <h1 class="auth-title">Profile</h1>
+            <p class="auth-subtitle">Manage your account settings</p>
+        </div>
+
+        <div class="auth-card" style="padding: 1.5rem; margin-bottom: 2rem;">
+            <div style="display: grid; grid-template-columns: 140px 1fr; gap: 1.5rem; align-items: center;">
+                <!-- Avatar Placeholder -->
+                <div style="width: 100px; height: 100px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--paper); font-size: 2rem; font-weight: 700;">
+                    {{ user.name[0]|upper }}
+                </div>
+
+                <!-- User Info -->
+                <div>
+                    <h2 style="font-family: var(--font-display); font-size: 1.5rem; color: var(--ink); margin: 0 0 0.5rem 0;">{{ user.name }}</h2>
+                    <p style="color: var(--ink-muted); margin: 0 0 0.75rem 0;">{{ user.email }}</p>
+                    <p style="color: var(--ink-muted); font-size: 0.875rem; margin: 0;">Member since: {{ user.created_at }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="auth-card" style="padding: 1.5rem; margin-bottom: 2rem;">
+            <h2 style="font-family: var(--font-display); font-size: 1rem; color: var(--ink); margin: 0 0 1rem 0; font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em;">Account Summary</h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem;">
+                <div style="text-align: center; padding: 1rem; background: var(--paper); border-radius: var(--radius-md); border: 1px solid var(--border-soft);">
+                    <p style="font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem;">Total Expenses</p>
+                    <p style="font-size: 1.5rem; font-weight: 700; color: var(--ink); margin: 0;">{{ stats.expense_count }}</p>
+                </div>
+                <div style="text-align: center; padding: 1rem; background: var(--paper); border-radius: var(--radius-md); border: 1px solid var(--border-soft);">
+                    <p style="font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem;">Total Spent</p>
+                    <p style="font-size: 1.5rem; font-weight: 700; color: var(--accent); margin: 0;">${{ '%.2f'|format(stats.total_amount) }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 2rem;">
+            <a href="{{ url_for('add_expense') }}" class="btn btn-primary" style="flex: 1; min-width: 140px; text-decoration: none;">+ Add Expense</a>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-secondary" style="flex: 1; min-width: 140px; text-decoration: none;">View Analytics</a>
+        </div>
+
+        <!-- Profile Actions -->
+        <div class="auth-card" style="padding: 1.5rem;">
+            <h2 style="font-family: var(--font-display); font-size: 1rem; color: var(--ink); margin: 0 0 1rem 0; font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em;">Account Actions</h2>
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                <button type="button" class="btn btn-secondary" style="justify-content: flex-start; text-decoration: none; padding: 0.75rem 1rem;">
+                    Edit Profile
+                </button>
+                <button type="button" class="btn btn-secondary" style="justify-content: flex-start; text-decoration: none; padding: 0.75rem 1rem;">
+                    Change Password
+                </button>
+                <button type="button" class="btn btn-secondary" style="justify-content: flex-start; text-decoration: none; padding: 0.75rem 1rem; color: var(--danger);">
+                    Delete Account
+                </button>
+            </div>
+        </div>
+
+    </div>
+</section>
+{% endblock %}
