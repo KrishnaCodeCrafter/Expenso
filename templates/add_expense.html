@@ -1,85 +1,67 @@
 {% extends "base.html" %}
 
-{% block title %}Add Expense — Expenso{% endblock %}
+{% block title %}Add Expense — Spendly{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/add_expense.css') }}">
+{% endblock %}
 
 {% block content %}
 <section class="auth-section">
-    <div class="auth-container" style="max-width: 480px;">
+    <div class="auth-container">
 
-        <div class="auth-header" style="margin-bottom: 2rem;">
+        <div class="auth-header">
             <h1 class="auth-title">Add Expense</h1>
-            <p class="auth-subtitle">Record a new expense</p>
+            <p class="auth-subtitle">Record a new transaction</p>
         </div>
 
-        {% if errors %}
-        <div class="flash flash-error" style="margin-bottom: 1.5rem;">
-            <ul style="margin: 0; padding-left: 1.25rem;">
-                {% for error in errors %}
-                <li>{{ error }}</li>
-                {% endfor %}
-            </ul>
+        <div class="auth-card">
+            <form method="POST" action="{{ url_for('add_expense') }}">
+
+                <div class="form-group">
+                    <label for="amount">Amount (₹)</label>
+                    <input type="number" id="amount" name="amount"
+                           class="form-input"
+                           placeholder="0.00"
+                           step="0.01" min="0.01"
+                           value="{{ form.get('amount', '') }}"
+                           required autofocus>
+                </div>
+
+                <div class="form-group">
+                    <label for="category">Category</label>
+                    <select id="category" name="category" class="form-input form-select" required>
+                        <option value="" disabled {% if not form.get('category') %}selected{% endif %}>Select a category</option>
+                        {% for c in categories %}
+                        <option value="{{ c }}" {% if form.get('category') == c %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="date">Date</label>
+                    <input type="date" id="date" name="date"
+                           class="form-input"
+                           value="{{ form.get('date', today) }}"
+                           required>
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Description <span class="field-optional">(optional)</span></label>
+                    <textarea id="description" name="description"
+                              class="form-input form-textarea"
+                              placeholder="What was this for?"
+                              maxlength="200">{{ form.get('description', '') }}</textarea>
+                </div>
+
+                <button type="submit" class="btn-submit">Save Expense</button>
+
+            </form>
         </div>
-        {% endif %}
 
-        <form method="POST" action="{{ url_for('add_expense') }}" class="auth-form" novalidate>
-            <!-- Amount -->
-            <div class="form-group" style="margin-bottom: 1.25rem;">
-                <label for="amount" class="form-label" style="display: block; font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.375rem;">Amount *</label>
-                <input type="number"
-                       id="amount"
-                       name="amount"
-                       class="form-input"
-                       step="0.01"
-                       min="0.01"
-                       required
-                       value="{{ form_data.amount if form_data else '' }}"
-                       style="width: 100%; padding: 0.75rem 1rem; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--ink); font-size: 1rem; font-family: inherit; transition: border-color var(--transition-fast), box-shadow var(--transition-fast);">
-            </div>
-
-            <!-- Category -->
-            <div class="form-group" style="margin-bottom: 1.25rem;">
-                <label for="category" class="form-label" style="display: block; font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.375rem;">Category *</label>
-                <select id="category"
-                        name="category"
-                        class="form-input"
-                        required
-                        style="width: 100%; padding: 0.75rem 1rem; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--ink); font-size: 1rem; font-family: inherit; transition: border-color var(--transition-fast), box-shadow var(--transition-fast);">
-                    <option value="" disabled {% if not form_data or not form_data.category %}selected{% endif %}>Select a category</option>
-                    {% for cat in categories %}
-                    <option value="{{ cat }}" {% if form_data and form_data.category == cat %}selected{% endif %}>{{ cat }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <!-- Date -->
-            <div class="form-group" style="margin-bottom: 1.25rem;">
-                <label for="date" class="form-label" style="display: block; font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.375rem;">Date *</label>
-                <input type="date"
-                       id="date"
-                       name="date"
-                       class="form-input"
-                       required
-                       max="{{ today }}"
-                       value="{{ form_data.date if form_data else today }}"
-                       style="width: 100%; padding: 0.75rem 1rem; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--ink); font-size: 1rem; font-family: inherit; transition: border-color var(--transition-fast), box-shadow var(--transition-fast);">
-            </div>
-
-            <!-- Description -->
-            <div class="form-group" style="margin-bottom: 1.5rem;">
-                <label for="description" class="form-label" style="display: block; font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.375rem;">Description (optional)</label>
-                <textarea id="description"
-                          name="description"
-                          class="form-input"
-                          rows="3"
-                          style="width: 100%; padding: 0.75rem 1rem; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--ink); font-size: 1rem; font-family: inherit; transition: border-color var(--transition-fast), box-shadow var(--transition-fast); resize: vertical;">{{ form_data.description if form_data else '' }}</textarea>
-            </div>
-
-            <!-- Actions -->
-            <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-                <button type="submit" class="btn btn-primary" style="flex: 1; min-width: 140px;">Add Expense</button>
-                <a href="{{ url_for('landing') }}" class="btn btn-secondary" style="text-align: center; flex: 1; min-width: 140px; text-decoration: none;">Cancel</a>
-            </div>
-        </form>
+        <p class="auth-switch">
+            <a href="{{ url_for('profile') }}">← Back to profile</a>
+        </p>
 
     </div>
 </section>

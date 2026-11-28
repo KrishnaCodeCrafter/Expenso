@@ -1,108 +1,128 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash
-import os
-from datetime import date
-from database.db import (
-    init_db, seed_db, create_user, verify_user, get_db,
-    get_user_by_id, get_user_stats, create_expense,
-    get_recent_expenses, get_expenses_by_category,
-    get_monthly_totals, get_dashboard_stats, delete_expense
+import calendar
+import sqlite3
+from datetime import date, datetime
+
+from flask import (
+    Flask,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from werkzeug.security import check_password_hash
+
+from database.db import create_user, get_db, get_user_by_email, init_db, seed_db
+from database.queries import (
+    delete_expense_by_id,
+    get_category_breakdown,
+    get_expense_by_id,
+    get_recent_transactions,
+    get_summary_stats,
+    get_user_by_id,
+    insert_expense,
+    update_expense,
 )
 
 app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', 'dev-key-for-expenso')
+app.secret_key = "dev-secret-key"
 
-# Initialize database on startup
+CATEGORIES = [
+    "Food",
+    "Transport",
+    "Bills",
+    "Health",
+    "Entertainment",
+    "Shopping",
+    "Other",
+]
+
 with app.app_context():
     init_db()
     seed_db()
+
+
+def _parse_date(val):
+    try:
+        datetime.strptime(val, "%Y-%m-%d")
+        return val
+    except (ValueError, TypeError):
+        return None
+
+
+def _months_ago(today, n):
+    m, y = today.month - n, today.year
+    while m <= 0:
+        m += 12
+        y -= 1
+    return date(y, m, 1).isoformat()
 
 
 # ------------------------------------------------------------------ #
 # Routes                                                              #
 # ------------------------------------------------------------------ #
 
+
 @app.route("/")
 def landing():
-    if 'user_id' in session:
-        # Show dashboard for authenticated users
-        stats = get_dashboard_stats(session['user_id'])
-        recent = get_recent_expenses(session['user_id'], 5)
-        return render_template("dashboard.html", stats=stats, recent=recent, user_name=session.get('user_name'))
     return render_template("landing.html")
 
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    if 'user_id' in session:
+    if session.get("user_id"):
         return redirect(url_for("profile"))
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
 
-    if request.method == "GET":
-        return render_template("register.html")
+        if not all([name, email, password, confirm_password]):
+            flash("All fields are required.", "error")
+            return render_template("register.html")
 
-    # POST request
-    name = request.form.get("name", "").strip()
-    email = request.form.get("email", "").strip().lower()
-    password = request.form.get("password", "")
-    confirm_password = request.form.get("confirm_password", "")
+        if password != confirm_password:
+            flash("Passwords do not match.", "error")
+            return render_template("register.html")
 
-    # Basic validation
-    if not name:
-        return render_template("register.html", error="Full name is required.")
-    if not email or "@" not in email:
-        return render_template("register.html", error="Please enter a valid email address.")
-    if not password:
-        return render_template("register.html", error="Password is required.")
-    if len(password) < 8:
-        return render_template("register.html", error="Password must be at least 8 characters.")
+        try:
+            create_user(name, email, password)
+        except sqlite3.IntegrityError:
+            flash("Email already registered.", "error")
+            return render_template("register.html")
 
-    success, error = create_user(name, email, password)
-    if success:
-        return redirect(url_for("login", registered=1))
-    return render_template("register.html", error=error)
+        flash("Account created! Please sign in.", "success")
+        return redirect(url_for("login"))
+
+    return render_template("register.html")
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if 'user_id' in session:
+    if session.get("user_id"):
         return redirect(url_for("profile"))
+    if request.method == "POST":
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "")
 
-    registered = request.args.get("registered") == "1"
-    if request.method == "GET":
-        return render_template("login.html", registered=registered)
+        user = get_user_by_email(email)
+        if not user or not check_password_hash(user["password_hash"], password):
+            flash("Invalid email or password.", "error")
+            return render_template("login.html")
 
-    # POST request - process login
-    email = request.form.get("email", "").strip().lower()
-    password = request.form.get("password", "")
-
-    # Validation
-    if not email:
-        flash("Email is required.", "error")
-        return render_template("login.html")
-    if not password:
-        flash("Password is required.", "error")
-        return render_template("login.html")
-
-    # Verify credentials
-    user = verify_user(email, password)
-    if user:
-        session['user_id'] = user['id']
-        session['user_name'] = user['name']
-        session['user_email'] = user['email']
-        flash("Welcome back!", "success")
+        session["user_id"] = user["id"]
+        session["user_name"] = user["name"]
         return redirect(url_for("profile"))
-
-    # Check if email exists
-    conn = get_db()
-    try:
-        cursor = conn.execute('SELECT id FROM users WHERE email = ?', (email,))
-        if cursor.fetchone():
-            flash("Invalid password.", "error")
-        else:
-            flash("No account found with this email.", "error")
-    finally:
-        conn.close()
 
     return render_template("login.html")
+
+
+# ------------------------------------------------------------------ #
+# Placeholder routes — students will implement these                  #
+# ------------------------------------------------------------------ #
 
 
 @app.route("/terms")
@@ -115,228 +135,181 @@ def privacy():
     return render_template("privacy.html")
 
 
-# ------------------------------------------------------------------ #
-# Authenticated routes                                               #
-# ------------------------------------------------------------------ #
-
-@app.route("/logout", methods=["POST"])
+@app.route("/logout")
 def logout():
     session.clear()
-    flash("Logged out successfully.", "success")
+    flash("You have been logged out.", "success")
     return redirect(url_for("landing"))
 
 
 @app.route("/profile")
 def profile():
-    if 'user_id' not in session:
-        flash("Please sign in to access your profile.", "error")
+    if not session.get("user_id"):
         return redirect(url_for("login"))
 
-    user = get_user_by_id(session['user_id'])
-    stats = get_user_stats(session['user_id'])
+    uid = session["user_id"]
+    today = date.today()
 
-    if not user:
-        flash("User not found.", "error")
+    date_from = _parse_date(request.args.get("date_from"))
+    date_to = _parse_date(request.args.get("date_to"))
+
+    if date_from and date_to and date_from > date_to:
+        flash("Start date must be before end date.", "error")
+        date_from = date_to = None
+
+    today_str = today.isoformat()
+    this_month_from = today.replace(day=1).isoformat()
+    this_month_to = today.replace(
+        day=calendar.monthrange(today.year, today.month)[1]
+    ).isoformat()
+
+    presets = {
+        "this_month": {"date_from": this_month_from, "date_to": this_month_to},
+        "last_3": {"date_from": _months_ago(today, 3), "date_to": today_str},
+        "last_6": {"date_from": _months_ago(today, 6), "date_to": today_str},
+    }
+
+    return render_template(
+        "profile.html",
+        user=get_user_by_id(uid),
+        stats=get_summary_stats(uid, date_from, date_to),
+        expenses=get_recent_transactions(uid, date_from=date_from, date_to=date_to),
+        categories=get_category_breakdown(uid, date_from, date_to),
+        date_from=date_from,
+        date_to=date_to,
+        presets=presets,
+    )
+
+
+@app.route("/analytics")
+def analytics():
+    if not session.get("user_id"):
         return redirect(url_for("login"))
-
-    return render_template("profile.html", user=user, stats=stats)
+    return render_template("analytics.html")
 
 
 @app.route("/expenses/add", methods=["GET", "POST"])
 def add_expense():
-    if 'user_id' not in session:
-        flash("Please sign in to add expenses.", "error")
+    if not session.get("user_id"):
         return redirect(url_for("login"))
 
-    # Fixed categories from Step 1
-    categories = ['Food', 'Transport', 'Bills', 'Health', 'Entertainment', 'Shopping', 'Other']
+    today = date.today().isoformat()
 
-    if request.method == "GET":
-        today = date.today().isoformat()
-        return render_template("add_expense.html", categories=categories, today=today)
+    if request.method == "POST":
+        amount_raw = request.form.get("amount", "").strip()
+        category = request.form.get("category", "").strip()
+        expense_date = request.form.get("date", "").strip()
+        description = request.form.get("description", "").strip()
 
-    # POST request - process expense creation
-    amount = request.form.get("amount", "").strip()
-    category = request.form.get("category", "").strip()
-    expense_date = request.form.get("date", "").strip()
-    description = request.form.get("description", "").strip()
-
-    # Validation
-    errors = []
-    if not amount:
-        errors.append("Amount is required.")
-    else:
         try:
-            amount_val = float(amount)
-            if amount_val <= 0:
-                errors.append("Amount must be greater than 0.")
+            amount = float(amount_raw)
+            if amount <= 0:
+                raise ValueError
         except ValueError:
-            errors.append("Amount must be a valid number.")
+            flash("Amount must be a positive number.", "error")
+            return render_template(
+                "add_expense.html",
+                categories=CATEGORIES,
+                form=request.form,
+                today=today,
+            )
 
-    if not category:
-        errors.append("Category is required.")
-    elif category not in categories:
-        errors.append("Invalid category selected.")
+        if category not in CATEGORIES:
+            flash("Please select a valid category.", "error")
+            return render_template(
+                "add_expense.html",
+                categories=CATEGORIES,
+                form=request.form,
+                today=today,
+            )
 
-    if not expense_date:
-        errors.append("Date is required.")
-    else:
-        try:
-            # Check if date is not in the future
-            from datetime import datetime
-            expense_dt = datetime.strptime(expense_date, '%Y-%m-%d').date()
-            if expense_dt > date.today():
-                errors.append("Date cannot be in the future.")
-        except ValueError:
-            errors.append("Invalid date format.")
+        if not _parse_date(expense_date):
+            flash("Please enter a valid date.", "error")
+            return render_template(
+                "add_expense.html",
+                categories=CATEGORIES,
+                form=request.form,
+                today=today,
+            )
 
-    if errors:
-        return render_template("add_expense.html",
-                               categories=categories,
-                               today=date.today().isoformat(),
-                               errors=errors,
-                               form_data=request.form)
+        insert_expense(session["user_id"], amount, category, expense_date, description)
+        flash("Expense added.", "success")
+        return redirect(url_for("profile"))
 
-    # Create expense
-    expense_id = create_expense(
-        session['user_id'],
-        float(amount),
-        category,
-        expense_date,
-        description
+    return render_template(
+        "add_expense.html", categories=CATEGORIES, form={}, today=today
     )
-
-    if expense_id:
-        flash("Expense added successfully!", "success")
-        return redirect(url_for("landing"))
-    else:
-        flash("Failed to add expense. Please try again.", "error")
-        return render_template("add_expense.html",
-                               categories=categories,
-                               today=date.today().isoformat(),
-                               errors=["Database error occurred."],
-                               form_data=request.form)
-
-
-@app.route("/dashboard")
-def dashboard():
-    if 'user_id' not in session:
-        flash("Please sign in to view analytics.", "error")
-        return redirect(url_for("login"))
-
-    # Get all data for analytics
-    stats = get_dashboard_stats(session['user_id'])
-    by_category = get_expenses_by_category(session['user_id'])
-    monthly = get_monthly_totals(session['user_id'], 6)
-    recent = get_recent_expenses(session['user_id'], 10)
-
-    return render_template("analytics.html",
-                           stats=stats,
-                           by_category=by_category,
-                           monthly=monthly,
-                           recent=recent,
-                           user_name=session.get('user_name'))
 
 
 @app.route("/expenses/<int:id>/edit", methods=["GET", "POST"])
 def edit_expense(id):
-    if 'user_id' not in session:
-        flash("Please sign in to edit expenses.", "error")
+    if not session.get("user_id"):
         return redirect(url_for("login"))
 
-    # Get the expense to verify ownership
-    conn = get_db()
-    try:
-        cursor = conn.execute(
-            'SELECT id, amount, category, date, description FROM expenses WHERE id = ? AND user_id = ?',
-            (id, session['user_id'])
-        )
-        expense = cursor.fetchone()
-    finally:
-        conn.close()
-
-    if not expense:
-        flash("Expense not found.", "error")
-        return redirect(url_for("landing"))
-
-    categories = ['Food', 'Transport', 'Bills', 'Health', 'Entertainment', 'Shopping', 'Other']
+    expense = get_expense_by_id(id, session["user_id"])
+    if expense is None:
+        abort(404)
 
     if request.method == "GET":
-        return render_template("edit_expense.html", expense=expense, categories=categories)
+        return render_template(
+            "edit_expense.html",
+            expense=expense,
+            categories=CATEGORIES,
+            form={},
+        )
 
-    # POST request - update expense
-    from datetime import datetime
-
-    amount = request.form.get("amount", "").strip()
+    amount_raw = request.form.get("amount", "").strip()
     category = request.form.get("category", "").strip()
     expense_date = request.form.get("date", "").strip()
     description = request.form.get("description", "").strip()
 
-    # Validation
-    errors = []
-    if not amount:
-        errors.append("Amount is required.")
-    else:
-        try:
-            amount_val = float(amount)
-            if amount_val <= 0:
-                errors.append("Amount must be greater than 0.")
-        except ValueError:
-            errors.append("Amount must be a valid number.")
-
-    if not category:
-        errors.append("Category is required.")
-
-    if not expense_date:
-        errors.append("Date is required.")
-    else:
-        try:
-            expense_dt = datetime.strptime(expense_date, '%Y-%m-%d').date()
-            if expense_dt > date.today():
-                errors.append("Date cannot be in the future.")
-        except ValueError:
-            errors.append("Invalid date format.")
-
-    if errors:
-        return render_template("edit_expense.html",
-                               expense=dict(expense),
-                               categories=categories,
-                               errors=errors,
-                               form_data=request.form)
-
-    # Update expense
-    conn = get_db()
     try:
-        conn.execute(
-            'UPDATE expenses SET amount = ?, category = ?, date = ?, description = ? WHERE id = ? AND user_id = ?',
-            (float(amount), category, expense_date, description, id, session['user_id'])
+        amount = float(amount_raw)
+        if amount <= 0:
+            raise ValueError
+    except ValueError:
+        flash("Amount must be a positive number.", "error")
+        return render_template(
+            "edit_expense.html",
+            expense=expense,
+            categories=CATEGORIES,
+            form=request.form,
         )
-        conn.commit()
-        flash("Expense updated successfully!", "success")
-        return redirect(url_for("landing"))
-    except sqlite3.Error:
-        flash("Failed to update expense. Please try again.", "error")
-        return render_template("edit_expense.html",
-                               expense=dict(expense),
-                               categories=categories,
-                               errors=["Database error occurred."],
-                               form_data=request.form)
-    finally:
-        conn.close()
+
+    if category not in CATEGORIES:
+        flash("Please select a valid category.", "error")
+        return render_template(
+            "edit_expense.html",
+            expense=expense,
+            categories=CATEGORIES,
+            form=request.form,
+        )
+
+    if not _parse_date(expense_date):
+        flash("Please enter a valid date.", "error")
+        return render_template(
+            "edit_expense.html",
+            expense=expense,
+            categories=CATEGORIES,
+            form=request.form,
+        )
+
+    update_expense(id, session["user_id"], amount, category, expense_date, description)
+    flash("Expense updated.", "success")
+    return redirect(url_for("profile"))
 
 
 @app.route("/expenses/<int:id>/delete", methods=["POST"])
-def delete_expense_route(id):
-    if 'user_id' not in session:
-        flash("Please sign in to delete expenses.", "error")
+def delete_expense(id):
+    if not session.get("user_id"):
         return redirect(url_for("login"))
 
-    if delete_expense(session['user_id'], id):
-        flash("Expense deleted successfully!", "success")
-    else:
-        flash("Expense not found or could not be deleted.", "error")
+    expense = get_expense_by_id(id, session["user_id"])
+    if expense is None:
+        abort(404)
 
-    return redirect(url_for("landing"))
+    delete_expense_by_id(id, session["user_id"])
+    return redirect(url_for("profile"))
 
 
 if __name__ == "__main__":
