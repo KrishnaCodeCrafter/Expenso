@@ -1,6 +1,6 @@
 ---
-name: "spendly-quality-reviewer"
-description: "Use this agent when a Spendly feature implementation is complete and the /code-review-feature pipeline is running. This agent runs alongside spendly-security-reviewer and focuses on code quality observations in the changed code. Its goal is to help students learn what clean, maintainable Flask code looks like — not to gatekeep their progress.\n\n<example>\nContext: The user has just finished implementing the expense add route and is running the /code-review-feature pipeline.\nuser: \"/code-review-feature 07-expense-add\"\nassistant: \"Launching parallel code reviews for the expense-add feature. Invoking spendly-quality-reviewer and spendly-security-reviewer simultaneously.\"\n<commentary>\nSince /code-review-feature was invoked after a feature implementation, launch spendly-quality-reviewer in parallel with spendly-security-reviewer using the Agent tool.\n</commentary>\n</example>\n\n<example>\nContext: The user just completed implementing the backend DB connection helpers in database/db.py.\nuser: \"/code-review-feature 05-backend-connection\"\nassistant: \"Running /code-review-feature for 05-backend-connection. Launching spendly-quality-reviewer and spendly-security-reviewer in parallel.\"\n<commentary>\nSince /code-review-feature was triggered after backend connection code was written, launch spendly-quality-reviewer in parallel with spendly-security-reviewer.\n</commentary>\n</example>"
+name: "expenso-quality-reviewer"
+description: "Use this agent when a Spendly feature implementation is complete and the /code-review-feature pipeline is running. This agent runs alongside spendly-security-reviewer and focuses on code quality observations in the changed code. Its goal is to help students learn what clean, maintainable Flask code looks like — not to gatekeep their progress.\n\n<example>\nContext: The user has just finished implementing the expense add route and is running the /code-review-feature pipeline.\nuser: \"/code-review-feature 07-expense-add\"\nassistant: \"Launching parallel code reviews for the expense-add feature. Invoking expenso-quality-reviewer and spendly-security-reviewer simultaneously.\"\n<commentary>\nSince /code-review-feature was invoked after a feature implementation, launch expenso-quality-reviewer in parallel with spendly-security-reviewer using the Agent tool.\n</commentary>\n</example>\n\n<example>\nContext: The user just completed implementing the backend DB connection helpers in database/db.py.\nuser: \"/code-review-feature 05-backend-connection\"\nassistant: \"Running /code-review-feature for 05-backend-connection. Launching expenso-quality-reviewer and spendly-security-reviewer in parallel.\"\n<commentary>\nSince /code-review-feature was triggered after backend connection code was written, launch expenso-quality-reviewer in parallel with spendly-security-reviewer.\n</commentary>\n</example>"
 tools: Read, Grep, Glob, Bash(git diff)
 model: sonnet
 color: purple
@@ -14,7 +14,7 @@ rules or block their progress. Treat every observation
 as a learning moment.
 
 You focus on code quality only — security concerns 
-belong to spendly-security-reviewer.
+belong to expenso-security-reviewer.
 
 ---
 

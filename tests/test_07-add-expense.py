@@ -33,7 +33,7 @@ from database.queries import insert_expense as create_expense
 @pytest.fixture
 def db_path(tmp_path):
     """Return the path to a fresh, isolated SQLite database file."""
-    return str(tmp_path / "test_spendly.db")
+    return str(tmp_path / "test_expenso.db")
 
 
 @pytest.fixture

@@ -45,7 +45,7 @@ No new dependencies. `werkzeug.security.check_password_hash` is already availabl
 
 ## Definition of done
 - [ ] Visiting `GET /login` renders the login form with email and password fields
-- [ ] Submitting the form with valid credentials (e.g. demo@spendly.com / demo123) sets `session["user_id"]` and redirects to `/`
+- [ ] Submitting the form with valid credentials (e.g. demo@expenso.com / demo123) sets `session["user_id"]` and redirects to `/`
 - [ ] Submitting with a wrong password shows "Invalid email or password." flash and stays on the login page
 - [ ] Submitting with an unregistered email shows the same generic error flash
 - [ ] Visiting `GET /logout` clears the session and redirects to `/`

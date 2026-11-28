@@ -28,7 +28,7 @@ from database.queries import delete_expense_by_id
 
 @pytest.fixture
 def db_path(tmp_path):
-    return str(tmp_path / "test_spendly.db")
+    return str(tmp_path / "test_expenso.db")
 
 
 @pytest.fixture
