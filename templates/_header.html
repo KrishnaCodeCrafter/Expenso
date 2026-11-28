@@ -5,6 +5,9 @@
         {{ brand_link(show_logo=true, css_class='nav-brand', logo_class='brand-logo', name_class='brand-name-img') }}
         <div class="nav-links">
             {% if session.user_id %}
+            <a href="{{ url_for('landing') }}" class="nav-link-btn" style="background:none; border:none; cursor:pointer; color:var(--ink-muted);">Dashboard</a>
+            <a href="{{ url_for('dashboard') }}" class="nav-link-btn" style="background:none; border:none; cursor:pointer; color:var(--ink-muted);">Analytics</a>
+            <a href="{{ url_for('profile') }}" class="nav-link-btn" style="background:none; border:none; cursor:pointer; color:var(--ink-muted);">Profile</a>
             <form action="{{ url_for('logout') }}" method="POST" style="display:inline;">
                 <button type="submit" class="nav-link-btn" style="background:none; border:none; cursor:pointer; color:var(--ink);">Logout</button>
             </form>

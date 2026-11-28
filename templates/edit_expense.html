@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Expense — Expenso{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+    <div class="auth-container" style="max-width: 480px;">
+
+        <div class="auth-header" style="margin-bottom: 2rem;">
+            <h1 class="auth-title">Edit Expense</h1>
+            <p class="auth-subtitle">Update your expense details</p>
+        </div>
+
+        {% if errors %}
+        <div class="flash flash-error" style="margin-bottom: 1.5rem;">
+            <ul style="margin: 0; padding-left: 1.25rem;">
+                {% for error in errors %}
+                <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('edit_expense', id=expense.id) }}" class="auth-form" novalidate>
+            <!-- Amount -->
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label for="amount" class="form-label" style="display: block; font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.375rem;">Amount *</label>
+                <input type="number"
+                       id="amount"
+                       name="amount"
+                       class="form-input"
+                       step="0.01"
+                       min="0.01"
+                       required
+                       value="{{ form_data.amount if form_data else expense.amount }}"
+                       style="width: 100%; padding: 0.75rem 1rem; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--ink); font-size: 1rem; font-family: inherit; transition: border-color var(--transition-fast), box-shadow var(--transition-fast);">
+            </div>
+
+            <!-- Category -->
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label for="category" class="form-label" style="display: block; font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.375rem;">Category *</label>
+                <select id="category"
+                        name="category"
+                        class="form-input"
+                        required
+                        style="width: 100%; padding: 0.75rem 1rem; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--ink); font-size: 1rem; font-family: inherit; transition: border-color var(--transition-fast), box-shadow var(--transition-fast);">
+                    <option value="" disabled {% if not form_data and not expense.category %}selected{% endif %}>Select a category</option>
+                    {% for cat in categories %}
+                    <option value="{{ cat }}" {% if (form_data and form_data.category == cat) or (expense and expense.category == cat) %}selected{% endif %}>{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Date -->
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label for="date" class="form-label" style="display: block; font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.375rem;">Date *</label>
+                <input type="date"
+                       id="date"
+                       name="date"
+                       class="form-input"
+                       required
+                       max="{{ today }}"
+                       value="{{ form_data.date if form_data else expense.date }}"
+                       style="width: 100%; padding: 0.75rem 1rem; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--ink); font-size: 1rem; font-family: inherit; transition: border-color var(--transition-fast), box-shadow var(--transition-fast);">
+            </div>
+
+            <!-- Description -->
+            <div class="form-group" style="margin-bottom: 1.5rem;">
+                <label for="description" class="form-label" style="display: block; font-size: 0.7rem; font-weight: 500; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.375rem;">Description (optional)</label>
+                <textarea id="description"
+                          name="description"
+                          class="form-input"
+                          rows="3"
+                          style="width: 100%; padding: 0.75rem 1rem; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--ink); font-size: 1rem; font-family: inherit; transition: border-color var(--transition-fast), box-shadow var(--transition-fast); resize: vertical;">{{ form_data.description if form_data else expense.description }}</textarea>
+            </div>
+
+            <!-- Actions -->
+            <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                <button type="submit" class="btn btn-primary" style="flex: 1; min-width: 140px;">Save Changes</button>
+                <a href="{{ url_for('landing') }}" class="btn btn-secondary" style="text-align: center; flex: 1; min-width: 140px; text-decoration: none;">Cancel</a>
+            </div>
+        </form>
+
+    </div>
+</section>
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const today = new Date().toISOString().split('T')[0];
+    const dateInput = document.getElementById('date');
+    if (dateInput && !dateInput.value) {
+        dateInput.value = today;
+    }
+});
+</script>
+{% endblock %}
+{% endblock %}
