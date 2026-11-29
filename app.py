@@ -21,6 +21,7 @@ from database.queries import (
     get_category_breakdown,
     get_expense_by_id,
     get_monthly_trend,
+    get_period_total,
     get_recent_transactions,
     get_summary_stats,
     get_top_expenses,
@@ -201,20 +202,31 @@ def analytics():
         return redirect(url_for("login"))
 
     uid = session["user_id"]
-    date_from, date_to, presets = _resolve_date_filter()
+    date_from_str, date_to_str, presets = _resolve_date_filter()
 
-    kpis = get_analytics_kpis(uid, date_from, date_to)
-    monthly = get_monthly_trend(uid, date_from, date_to)
-    categories = get_category_breakdown(uid, date_from, date_to)
-    weekdays = get_weekday_spend(uid, date_from, date_to)
-    top_expenses = get_top_expenses(uid, 5, date_from, date_to)
+    # Keep strings for query helpers; convert to date objects only for arithmetic
+    if date_from_str and date_to_str:
+        from datetime import date as date_type
+        date_from = date_type.fromisoformat(date_from_str)
+        date_to = date_type.fromisoformat(date_to_str)
+    else:
+        date_from = None
+        date_to = None
+
+    # Pass string versions to query helpers; use date objects for arithmetic
+    kpis = get_analytics_kpis(uid, date_from_str, date_to_str)
+    monthly = get_monthly_trend(uid, date_from_str, date_to_str)
+    categories = get_category_breakdown(uid, date_from_str, date_to_str)
+    weekdays = get_weekday_spend(uid, date_from_str, date_to_str)
+    top_expenses = get_top_expenses(uid, 5, date_from_str, date_to_str)
 
     # Previous period comparison
     if date_from and date_to:
-        from datetime import date as date_type, timedelta
+        from datetime import timedelta
         days_in_period = (date_to - date_from).days + 1
         prev_date_to = date_from - timedelta(days=1)
         prev_date_from = prev_date_to - timedelta(days=days_in_period - 1)
+        # Convert back to iso strings for the query helper
         prev_total = get_period_total(uid, prev_date_from.isoformat(), prev_date_to.isoformat())
         has_prev_period = True
     else:
