@@ -17,13 +17,17 @@ from werkzeug.security import check_password_hash
 from database.db import create_user, get_db, get_user_by_email, init_db, seed_db
 from database.queries import (
     delete_expense_by_id,
+    get_analytics_kpis,
     get_category_breakdown,
     get_expense_by_id,
+    get_monthly_trend,
     get_recent_transactions,
     get_summary_stats,
+    get_top_expenses,
     get_user_by_id,
     insert_expense,
     update_expense,
+    get_weekday_spend,
 )
 
 app = Flask(__name__)
@@ -58,6 +62,35 @@ def _months_ago(today, n):
         m += 12
         y -= 1
     return date(y, m, 1).isoformat()
+
+
+def _resolve_date_filter():
+    """Read, validate and return (date_from, date_to, presets) for the current request."""
+    today = date.today()
+    date_from = _parse_date(request.args.get("date_from"))
+    date_to = _parse_date(request.args.get("date_to"))
+
+    if date_from and date_to and date_from > date_to:
+        flash("Start date must be before end date.", "error")
+        date_from = date_to = None
+
+    presets = {
+        "this_month": {
+            "date_from": today.replace(day=1).isoformat(),
+            "date_to": today.replace(
+                day=calendar.monthrange(today.year, today.month)[1]
+            ).isoformat(),
+        },
+        "last_3": {
+            "date_from": _months_ago(today, 3),
+            "date_to": today.isoformat(),
+        },
+        "last_6": {
+            "date_from": _months_ago(today, 6),
+            "date_to": today.isoformat(),
+        },
+    }
+    return date_from, date_to, presets
 
 
 # ------------------------------------------------------------------ #
@@ -148,26 +181,7 @@ def profile():
         return redirect(url_for("login"))
 
     uid = session["user_id"]
-    today = date.today()
-
-    date_from = _parse_date(request.args.get("date_from"))
-    date_to = _parse_date(request.args.get("date_to"))
-
-    if date_from and date_to and date_from > date_to:
-        flash("Start date must be before end date.", "error")
-        date_from = date_to = None
-
-    today_str = today.isoformat()
-    this_month_from = today.replace(day=1).isoformat()
-    this_month_to = today.replace(
-        day=calendar.monthrange(today.year, today.month)[1]
-    ).isoformat()
-
-    presets = {
-        "this_month": {"date_from": this_month_from, "date_to": this_month_to},
-        "last_3": {"date_from": _months_ago(today, 3), "date_to": today_str},
-        "last_6": {"date_from": _months_ago(today, 6), "date_to": today_str},
-    }
+    date_from, date_to, presets = _resolve_date_filter()
 
     return render_template(
         "profile.html",
@@ -185,7 +199,41 @@ def profile():
 def analytics():
     if not session.get("user_id"):
         return redirect(url_for("login"))
-    return render_template("analytics.html")
+
+    uid = session["user_id"]
+    date_from, date_to, presets = _resolve_date_filter()
+
+    kpis = get_analytics_kpis(uid, date_from, date_to)
+    monthly = get_monthly_trend(uid, date_from, date_to)
+    categories = get_category_breakdown(uid, date_from, date_to)
+    weekdays = get_weekday_spend(uid, date_from, date_to)
+    top_expenses = get_top_expenses(uid, 5, date_from, date_to)
+
+    # Previous period comparison
+    if date_from and date_to:
+        from datetime import date as date_type, timedelta
+        days_in_period = (date_to - date_from).days + 1
+        prev_date_to = date_from - timedelta(days=1)
+        prev_date_from = prev_date_to - timedelta(days=days_in_period - 1)
+        prev_total = get_period_total(uid, prev_date_from.isoformat(), prev_date_to.isoformat())
+        has_prev_period = True
+    else:
+        prev_total = None
+        has_prev_period = False
+
+    return render_template(
+        "analytics.html",
+        kpis=kpis,
+        monthly=monthly,
+        categories=categories,
+        weekdays=weekdays,
+        top_expenses=top_expenses,
+        date_from=date_from,
+        date_to=date_to,
+        presets=presets,
+        prev_total=prev_total,
+        has_prev_period=has_prev_period,
+    )
 
 
 @app.route("/expenses/add", methods=["GET", "POST"])

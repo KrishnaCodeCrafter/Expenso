@@ -170,3 +170,272 @@ def get_category_breakdown(user_id, date_from=None, date_to=None):
         }
         for r, pct in zip(rows, pcts)
     ]
+
+
+def get_analytics_kpis(user_id, date_from=None, date_to=None):
+    """Return KPI dict: total, count, avg_txn, avg_per_day, highest (or None)."""
+    date_clause, date_params = _build_date_filter(date_from, date_to)
+    params = [user_id] + date_params
+
+    conn = get_db()
+
+    # Main aggregates
+    row = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count "
+        "FROM expenses WHERE user_id = ? " + date_clause,
+        params,
+    ).fetchone()
+
+    # Highest single expense
+    high_row = conn.execute(
+        "SELECT amount, description, category, date "
+        "FROM expenses WHERE user_id = ? " + date_clause + " ORDER BY amount DESC LIMIT 1",
+        params,
+    ).fetchone()
+
+    total_value = row["total"]
+    count = row["count"]
+
+    # Compute days/avg_per_day early, before closing connection
+    # (needed for All Time case which queries earliest expense date)
+    if date_from and date_to:
+        from datetime import date as date_type
+        days = (date_type.fromisoformat(date_to) - date_type.fromisoformat(date_from)).days + 1
+    else:
+        # All Time: days from earliest expense to today
+        earliest = conn.execute(
+            "SELECT MIN(date) FROM expenses WHERE user_id = ?",
+            [user_id],
+        ).fetchone()[0]
+        if earliest:
+            from datetime import date as date_type
+            today = date_type.today()
+            days = (today - date_type.fromisoformat(earliest)).days + 1
+        else:
+            days = 1
+
+    # Highest expense details
+    highest = {
+        "amount": high_row["amount"],
+        "description": high_row["description"] or "",
+        "category": high_row["category"],
+        "date": high_row["date"],
+    } if high_row else None
+
+    conn.close()
+
+    if count == 0:
+        return {
+            "total": 0.0,
+            "count": 0,
+            "avg_txn": 0.0,
+            "avg_per_day": 0.0,
+            "highest": None,
+        }
+
+    avg_txn = total_value / count if count > 0 else 0.0
+    avg_per_day = total_value / days if days > 0 else 0.0
+
+    return {
+        "total": float(total_value),
+        "count": count,
+        "avg_txn": round(avg_txn, 2),
+        "avg_per_day": round(avg_per_day, 2),
+        "highest": highest,
+    }
+
+
+def get_monthly_trend(user_id, date_from=None, date_to=None):
+    """Return list of {month, label, amount, amount_display} sorted by month.
+
+    Fills missing months with 0 so the chart has no gaps.
+    For All Time, spans from the first to the last expense month.
+    """
+    date_clause, date_params = _build_date_filter(date_from, date_to)
+    params = [user_id] + date_params
+
+    conn = get_db()
+
+    query = (
+        "SELECT strftime('%Y-%m', date) AS month, SUM(amount) AS amount "
+        "FROM expenses WHERE user_id = ? " + date_clause + " GROUP BY month ORDER BY month"
+    )
+    rows = conn.execute(query, params).fetchall()
+    conn.close()
+
+    if not rows:
+        return []
+
+    # Determine the month span
+    from datetime import date as date_type
+
+    if date_from and date_to:
+        # Bounded range: start of the range to end of the range
+        start_month = date_type.fromisoformat(date_from).replace(day=1)
+        end_month = date_type.fromisoformat(date_to).replace(day=1)
+        # Generate all months in range
+        all_months = []
+        ym = start_month
+        while ym <= end_month:
+            all_months.append(ym)
+            # Advance to next month
+            if ym.month == 12:
+                ym = date_type(ym.year + 1, 1, 1)
+            else:
+                ym = date_type(ym.year, ym.month + 1, 1)
+    else:
+        # All Time: from earliest expense month to latest expense month
+        all_months = []
+        # Get unique months from the query result
+        months_set = set()
+        for r in rows:
+            # strftime('%Y-%m') produces '2026-11'; add '-01' for fromisoformat compatibility (Python 3.10)
+            m = date_type.fromisoformat(r["month"] + '-01')
+            # Replace day with 1 for comparison
+            months_set.add(m.replace(day=1))
+        if not months_set:
+            return []
+        sorted_months = sorted(months_set)
+        start_month = sorted_months[0]
+        end_month = sorted_months[-1]
+        # Generate all months in range
+        all_months = []
+        ym = start_month
+        while ym <= end_month:
+            all_months.append(ym)
+            if ym.month == 12:
+                ym = date_type(ym.year + 1, 1, 1)
+            else:
+                ym = date_type(ym.year, ym.month + 1, 1)
+
+    # Build a dict from the query results
+    amounts_by_month = {}
+    for r in rows:
+        amounts_by_month[r["month"]] = r["amount"]
+
+    # Compute total across all months in the range for percentage
+    total_amount = sum(amounts_by_month.values())
+
+    # Build the full list with zeros for missing months
+    result = []
+    for m in all_months:
+        label = m.strftime("%b %Y")
+        amount = amounts_by_month.get(m.isoformat()[:7], 0)
+        percent = (amount / total_amount * 100) if total_amount > 0 else 0
+        result.append(
+            {
+                "month": m.isoformat()[:7],
+                "label": label,
+                "amount": amount,
+                "amount_display": "{:,.2f}".format(amount),
+                "percent": round(percent, 1),
+            }
+        )
+
+    return result
+
+
+def get_weekday_spend(user_id, date_from=None, date_to=None):
+    """Return 7 items Mon→Sun with spend per weekday.
+
+    Always returns all 7 days, even if zero spend.
+    """
+    from datetime import date as date_type
+
+    date_clause, date_params = _build_date_filter(date_from, date_to)
+    params = [user_id] + date_params
+
+    conn = get_db()
+
+    # Get spend per weekday (0=Sunday, 1=Monday, ..., 6=Saturday)
+    rows = conn.execute(
+        "SELECT strftime('%w', date) AS wday, SUM(amount) AS amount "
+        "FROM expenses WHERE user_id = ? " + date_clause + " GROUP BY wday",
+        params,
+    ).fetchall()
+    conn.close()
+
+    # Initialize all 7 days to 0
+    spend_by_wday = {str(i): 0.0 for i in range(7)}
+
+    # Overwrite with actual values
+    for r in rows:
+        spend_by_wday[r["wday"]] = r["amount"]
+
+    # Compute total for percentage
+    total_amount = sum(spend_by_wday.values())
+
+    # Map to Mon→Sun order, with labels
+    weekday_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    result = []
+    # wday 1=Monday, 2=Tuesday, ..., 6=Saturday, 0=Sunday
+    # We want Mon→Sun order: 1,2,3,4,5,6,0
+    order = [1, 2, 3, 4, 5, 6, 0]
+    for wday in order:
+        amount = spend_by_wday[str(wday)]
+        percent = (amount / total_amount * 100) if total_amount > 0 else 0
+        result.append(
+            {
+                "label": weekday_names[wday],
+                "amount": amount,
+                "amount_display": "{:,.2f}".format(amount),
+                "percent": round(percent, 1),
+            }
+        )
+
+    return result
+
+
+def get_top_expenses(user_id, limit=5, date_from=None, date_to=None):
+    """Return list of {id, date, description, category, amount} sorted by amount DESC."""
+    date_clause, date_params = _build_date_filter(date_from, date_to)
+    params = [user_id] + date_params + [limit]
+
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, date, description, category, amount "
+        "FROM expenses WHERE user_id = ? " + date_clause + " ORDER BY amount DESC, date DESC LIMIT ?",
+        params,
+    ).fetchall()
+    conn.close()
+
+    return [
+        {
+            "id": row["id"],
+            "date": row["date"],
+            "description": row["description"] or "",
+            "category": row["category"],
+            "amount": "{:,.2f}".format(row["amount"]),
+        }
+        for row in rows
+    ]
+
+
+def get_period_total(user_id, date_from, date_to):
+    """Return float total for the period."""
+    from datetime import date as date_type
+
+    date_from = date_type.fromisoformat(date_from)
+    date_to = date_type.fromisoformat(date_to)
+
+    # Get previous period: the same number of days before date_from
+    days_in_period = (date_to - date_from).days + 1
+
+    # Previous period starts days_in_period days before date_from and ends on date_from - 1
+    prev_date_to = date_from - __import__("datetime").timedelta(days=1)
+    prev_date_from = prev_date_to - __import__("datetime").timedelta(days=days_in_period - 1)
+
+    date_clause, date_params = _build_date_filter(
+        prev_date_from.isoformat(), prev_date_to.isoformat()
+    )
+    params = [user_id] + date_params
+
+    conn = get_db()
+    row = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS total "
+        "FROM expenses WHERE user_id = ? " + date_clause,
+        params,
+    ).fetchone()
+    conn.close()
+
+    return float(row["total"])
