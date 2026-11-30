@@ -6,43 +6,191 @@
 {% endblock %}
 
 {% block content %}
-<div class="analytics-page">
-  <div class="cs-bg-blob cs-blob-tl"></div>
-  <div class="cs-bg-blob cs-blob-br"></div>
+<div class="an-page">
+  <!-- Filter bar -->
+  <div class="an-filter-bar">
+    <div class="an-filter-presets">
+      <a href="{{ url_for('analytics') }}"
+         class="an-filter-preset-btn{% if not date_from and not date_to %} an-filter-preset-btn--active{% endif %}">
+        All Time
+      </a>
+      <a href="{{ url_for('analytics', date_from=presets.this_month.date_from, date_to=presets.this_month.date_to) }}"
+         class="an-filter-preset-btn{% if date_from == presets.this_month.date_from and date_to == presets.this_month.date_to %} an-filter-preset-btn--active{% endif %}">
+        This Month
+      </a>
+      <a href="{{ url_for('analytics', date_from=presets.last_3.date_from, date_to=presets.last_3.date_to) }}"
+         class="an-filter-preset-btn{% if date_from == presets.last_3.date_from and date_to == presets.last_3.date_to %} an-filter-preset-btn--active{% endif %}">
+        Last 3 Months
+      </a>
+      <a href="{{ url_for('analytics', date_from=presets.last_6.date_from, date_to=presets.last_6.date_to) }}"
+         class="an-filter-preset-btn{% if date_from == presets.last_6.date_from and date_to == presets.last_6.date_to %} an-filter-preset-btn--active{% endif %}">
+        Last 6 Months
+      </a>
+    </div>
+    <form class="an-filter-form" method="GET" action="{{ url_for('analytics') }}">
+      <input type="date" name="date_from" class="an-filter-date-input" aria-label="From date"
+             value="{{ date_from or '' }}">
+      <span class="an-filter-to-label">to</span>
+      <input type="date" name="date_to" class="an-filter-date-input" aria-label="To date"
+             value="{{ date_to or '' }}">
+      <button type="submit" class="an-filter-apply-btn">Apply</button>
+    </form>
+  </div>
 
-  <div class="cs-card">
-    <div class="cs-corner cs-corner-tr"></div>
-    <div class="cs-corner cs-corner-bl"></div>
+  {% if kpis.total > 0 %}
+  <!-- KPI strip -->
+  <div class="an-kpi-row">
+    <div class="an-kpi-card">
+      <span class="an-kpi-label">Total spent</span>
+      <span class="an-kpi-value">₹{{ "%.2f"|format(kpis.total) }}</span>
+    </div>
+    <div class="an-kpi-card">
+      <span class="an-kpi-label">Transactions</span>
+      <span class="an-kpi-value">{{ kpis.count }}</span>
+    </div>
+    <div class="an-kpi-card">
+      <span class="an-kpi-label">Average per transaction</span>
+      <span class="an-kpi-value">₹{{ "%.2f"|format(kpis.avg_txn) }}</span>
+    </div>
+    <div class="an-kpi-card">
+      <span class="an-kpi-label">Average per day</span>
+      <span class="an-kpi-value">₹{{ "%.2f"|format(kpis.avg_per_day) }}</span>
+    </div>
+  </div>
 
-    <div class="cs-icon-wrap">
-      <div class="cs-icon-glow"></div>
-      <div class="cs-icon-box">
-        <svg class="cs-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
+  <!-- Insights -->
+  <div class="an-insights">
+    {% if kpis.highest %}
+    <div class="an-highest-expense">
+      Highest expense: <strong>₹{{ "%.2f"|format(kpis.highest.amount) }}</strong>
+      — {{ kpis.highest.description or '—' }} ({{ kpis.highest.category }})
+    </div>
+    {% endif %}
+
+    {% if has_prev_period %}
+      {% if prev_total > 0 %}
+        {% set change = ((kpis.total - prev_total) / prev_total * 100)|abs|round(1) %}
+        {% if kpis.total > prev_total %}
+        <span class="an-delta an-delta--up">▲ {{ change }}% vs previous period (₹{{ "%.2f"|format(prev_total) }})</span>
+        {% elif kpis.total < prev_total %}
+        <span class="an-delta an-delta--down">▼ {{ change }}% vs previous period (₹{{ "%.2f"|format(prev_total) }})</span>
+        {% else %}
+        <span class="an-delta">No change vs previous period</span>
+        {% endif %}
+      {% else %}
+      <span class="an-delta an-delta--new">New spending this period</span>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  <!-- Monthly trend + category share -->
+  <div class="an-row">
+    <div class="an-chart-card an-chart-monthly">
+      <h2 class="an-section-title">Monthly trend</h2>
+      <div class="an-monthly-bars">
+        {% for month in monthly %}
+        <div class="an-bar-wrap">
+          <span class="an-bar-label">{{ month.label }}</span>
+          <div class="an-bar-track">
+            <div class="an-bar-fill" style="width: {{ month.percent }}%;"></div>
+          </div>
+          <span class="an-bar-value">₹{{ "%.2f"|format(month.amount) }}</span>
+        </div>
+        {% endfor %}
       </div>
     </div>
 
-    <div class="cs-badge">
-      <span>Coming Soon</span>
+    <div class="an-chart-card an-chart-donut">
+      <h2 class="an-section-title">Category share</h2>
+      <div class="an-donut-wrapper">
+        {# Circumference of r=70 is 439.82; each segment is percent of that. #}
+        <svg class="an-donut" width="180" height="180" viewBox="0 0 180 180" role="img" aria-label="Spending by category">
+          <g transform="rotate(-90 90 90)">
+            <circle class="an-donut-track" cx="90" cy="90" r="70" fill="none" stroke-width="22"/>
+            {% set ns = namespace(offset=0) %}
+            {% for cat in categories %}
+            {% set seg = (cat.percent|float) * 4.3982 %}
+            <circle class="an-donut-seg an-cat--{{ cat.name | lower | replace(' ', '-') }}"
+                    cx="90" cy="90" r="70" fill="none" stroke-width="22"
+                    stroke-dasharray="{{ seg|round(2) }} {{ (439.82 - seg)|round(2) }}"
+                    stroke-dashoffset="{{ (-ns.offset)|round(2) }}"/>
+            {% set ns.offset = ns.offset + seg %}
+            {% endfor %}
+          </g>
+        </svg>
+        <div class="an-legend">
+          {% for cat in categories %}
+          <div class="an-legend-item an-cat--{{ cat.name | lower | replace(' ', '-') }}">
+            <span class="an-legend-color"></span>
+            <span class="an-legend-name">{{ cat.name }}</span>
+            <span class="an-legend-amount"><strong>₹{{ cat.amount }}</strong>{{ cat.percent }}%</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
     </div>
-
-    <h2 class="cs-title">Advanced Analytics</h2>
-
-    <p class="cs-desc">
-      We're working on powerful insights and visualisations to help you
-      understand your spending patterns better.
-    </p>
-
-    <div class="cs-dots">
-      <div class="cs-dot" style="animation-delay: 0s"></div>
-      <div class="cs-dot" style="animation-delay: 0.2s"></div>
-      <div class="cs-dot" style="animation-delay: 0.4s"></div>
-    </div>
-    <p class="cs-tagline">We're crafting something special</p>
-
-    <div class="cs-bottom-line"></div>
   </div>
+
+  <!-- Spend by weekday + Top 5 expenses -->
+  <div class="an-row">
+    <div class="an-chart-card an-chart-weekday">
+      <h2 class="an-section-title">Spend by weekday</h2>
+      <div class="an-weekday-bars">
+        {% for day in weekdays %}
+        <div class="an-col" title="{{ day.label }}: ₹{{ '%.2f'|format(day.amount) }}">
+          <span class="an-col-value">₹{{ "%.0f"|format(day.amount) }}</span>
+          <div class="an-col-track">
+            <div class="an-col-fill" style="height: {{ day.percent }}%;"></div>
+          </div>
+          <span class="an-col-label">{{ day.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="an-chart-card an-chart-top5">
+      <h2 class="an-section-title">Top 5 expenses</h2>
+      {% if top_expenses %}
+      <div class="an-table-scroll">
+        <table class="an-top5-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Category</th>
+              <th class="an-amount-col">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for exp in top_expenses %}
+            <tr>
+              <td class="an-date">{{ exp.date }}</td>
+              <td class="an-desc">{{ exp.description or '—' }}</td>
+              <td>
+                <span class="an-badge an-badge--{{ exp.category | lower | replace(' ', '-') }}">{{ exp.category }}</span>
+              </td>
+              <td class="an-amount">₹{{ exp.amount }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="an-empty-state">No expenses found for this period.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% else %}
+  <!-- Empty state -->
+  <div class="an-empty-state-card">
+    <svg class="an-empty-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5"/>
+    </svg>
+    <h2 class="an-empty-title">No expenses found</h2>
+    <p class="an-empty-desc">Add an expense to see your spending analytics.</p>
+    <a href="{{ url_for('add_expense') }}" class="an-btn an-btn-primary">Add expense</a>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}
