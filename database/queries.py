@@ -336,9 +336,23 @@ def get_monthly_trend(user_id, date_from=None, date_to=None):
 
 
 def get_weekday_spend(user_id, date_from=None, date_to=None):
-    """Return 7 items Mon→Sun with spend per weekday.
+    """Return 7 items with spend per weekday, ending on the current day.
+
+    The order rotates daily: the last item is always today's weekday, and the
+    six days before it come first (e.g. on a Tuesday: Wed, Thu, Fri, Sat,
+    Sun, Mon, Tue).
 
     Always returns all 7 days, even if zero spend.
+
+    Each item has:
+      label          full day name (e.g. "Monday"), used for tooltips
+      short          3-letter name (e.g. "Mon"), used on the chart axis
+      amount         total spend on that weekday
+      amount_display formatted amount
+      percent        share of total spend (0-100), for tooltips / text
+      height         bar height (0-100) scaled to the busiest day, so the
+                     tallest bar always fills the chart
+      is_today       True for the last item (the current weekday)
     """
     from datetime import date as date_type
 
@@ -347,7 +361,7 @@ def get_weekday_spend(user_id, date_from=None, date_to=None):
 
     conn = get_db()
 
-    # Get spend per weekday (0=Sunday, 1=Monday, ..., 6=Saturday)
+    # SQLite strftime('%w'): 0 = Sunday, 1 = Monday, ..., 6 = Saturday
     rows = conn.execute(
         "SELECT strftime('%w', date) AS wday, SUM(amount) AS amount "
         "FROM expenses WHERE user_id = ? " + date_clause + " GROUP BY wday",
@@ -355,31 +369,43 @@ def get_weekday_spend(user_id, date_from=None, date_to=None):
     ).fetchall()
     conn.close()
 
-    # Initialize all 7 days to 0
+    # Initialize all 7 days to 0 (keys are SQLite's '0'..'6')
     spend_by_wday = {str(i): 0.0 for i in range(7)}
 
     # Overwrite with actual values
     for r in rows:
         spend_by_wday[r["wday"]] = r["amount"]
 
-    # Compute total for percentage
     total_amount = sum(spend_by_wday.values())
+    max_amount = max(spend_by_wday.values())
 
-    # Map to Mon→Sun order, with labels
-    weekday_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    # Names indexed in SQLite's order (index 0 = Sunday) so that the label
+    # always matches the '%w' value it is looked up with.
+    sqlite_day_names = [
+        "Sunday", "Monday", "Tuesday", "Wednesday",
+        "Thursday", "Friday", "Saturday",
+    ]
+
+    # Rotate so today is last. Python's weekday() is Mon=0..Sun=6, SQLite's
+    # '%w' is Sun=0..Sat=6, so convert before walking back six days.
+    today_wday = (date_type.today().weekday() + 1) % 7
+    order = [(today_wday - offset) % 7 for offset in range(6, -1, -1)]
+
     result = []
-    # wday 1=Monday, 2=Tuesday, ..., 6=Saturday, 0=Sunday
-    # We want Mon→Sun order: 1,2,3,4,5,6,0
-    order = [1, 2, 3, 4, 5, 6, 0]
     for wday in order:
         amount = spend_by_wday[str(wday)]
         percent = (amount / total_amount * 100) if total_amount > 0 else 0
+        height = (amount / max_amount * 100) if max_amount > 0 else 0
+        name = sqlite_day_names[wday]
         result.append(
             {
-                "label": weekday_names[wday],
+                "label": name,
+                "short": name[:3],
                 "amount": amount,
                 "amount_display": "{:,.2f}".format(amount),
                 "percent": round(percent, 1),
+                "height": round(height, 1),
+                "is_today": wday == today_wday,
             }
         )
 

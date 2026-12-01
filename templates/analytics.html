@@ -137,12 +137,12 @@
       <h2 class="an-section-title">Spend by weekday</h2>
       <div class="an-weekday-bars">
         {% for day in weekdays %}
-        <div class="an-col" title="{{ day.label }}: ₹{{ '%.2f'|format(day.amount) }}">
+        <div class="an-col" title="{{ day.label }}: ₹{{ '%.2f'|format(day.amount) }} ({{ day.percent }}% of total)">
           <span class="an-col-value">₹{{ "%.0f"|format(day.amount) }}</span>
           <div class="an-col-track">
-            <div class="an-col-fill" style="height: {{ day.percent }}%;"></div>
+            <div class="an-col-fill" style="height: {{ day.height }}%;"></div>
           </div>
-          <span class="an-col-label">{{ day.label }}</span>
+          <span class="an-col-label">{{ day.short }}</span>
         </div>
         {% endfor %}
       </div>
