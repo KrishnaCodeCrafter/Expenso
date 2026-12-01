@@ -15,7 +15,7 @@
         </div>
 
         <div class="auth-card">
-            <form method="POST" action="{{ url_for('register') }}">
+            <form method="POST" action="{{ url_for('register') }}" id="register-form">
                 <div class="form-group">
                     <label for="name">Full name</label>
                     <input type="text" id="name" name="name"
@@ -39,6 +39,7 @@
                     <input type="password" id="confirm_password" name="confirm_password"
                            class="form-input" placeholder="Repeat your password"
                            required>
+                    <span class="error-message" id="password-match-error" style="display: none;"></span>
                 </div>
                 <button type="submit" class="btn-submit">Create account</button>
             </form>
@@ -52,4 +53,37 @@
     </div>
 </section>
 
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function() {
+        const passwordInput = document.getElementById('password');
+        const confirmPasswordInput = document.getElementById('confirm_password');
+        const errorMessage = document.getElementById('password-match-error');
+        const form = document.getElementById('register-form');
+
+        function validatePasswordMatch() {
+            if (confirmPasswordInput.value && passwordInput.value !== confirmPasswordInput.value) {
+                errorMessage.textContent = 'Passwords do not match.';
+                errorMessage.style.display = 'block';
+                confirmPasswordInput.setCustomValidity('Passwords do not match.');
+                return false;
+            } else {
+                errorMessage.style.display = 'none';
+                confirmPasswordInput.setCustomValidity('');
+                return true;
+            }
+        }
+
+        passwordInput.addEventListener('input', validatePasswordMatch);
+        confirmPasswordInput.addEventListener('input', validatePasswordMatch);
+
+        form.addEventListener('submit', function(e) {
+            if (!validatePasswordMatch()) {
+                e.preventDefault();
+            }
+        });
+    })();
+</script>
 {% endblock %}
